@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0;min-height:100vh}[hidden]{display:none!important}</style>
+<title>開運おみくじ</title>
+<meta name="claude:search" content="プライベート用の開運おみくじ。箱をタップすると揺れて棒が飛び出し、大吉・中吉・小吉・吉・末吉と仕事運・ひとことが表示される。赤・白・金の和風デザイン。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 一画面の縦積み: 見出し → 箱 → 案内 / 結果は短冊風の白い紙 */
+:root{--red:#b3121f;--deep:#860a16;--gold:#e8bd4a;--paper:#fffaf0;--ink:#2b1a14;color-scheme:light;
+--mincho:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+--maru:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif}
+*{box-sizing:border-box}
+body{background:var(--red) radial-gradient(circle at 12px 12px,rgba(232,189,74,.16) 2px,transparent 3px) 0 0/28px 28px;color:var(--paper);font-family:var(--maru);text-align:center;overflow-x:hidden}
+main{max-width:420px;margin:0 auto;padding-block:20px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font:800 2.5rem/1.3 var(--mincho);letter-spacing:.12em;margin:8px 0;color:var(--paper);text-shadow:0 3px 0 var(--deep)}
+.rule{width:150px;height:6px;margin:0 auto 12px;border-block:2px solid var(--gold)}
+p{margin:8px 0;line-height:1.8}
+.stage{background:var(--paper);border:3px solid var(--gold);outline:2px solid var(--paper);outline-offset:4px;border-radius:160px 160px 14px 14px;margin:20px 6px 16px;color:var(--ink)}
+#box{display:block;width:100%;background:none;border:0;padding:12px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:inherit}
+#box:disabled{cursor:default}
+button:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+svg{display:block;width:min(100%,270px);height:auto;margin:0 auto;overflow:visible}
+#body{transform-origin:150px 350px}
+#idle{transform-origin:150px 350px;animation:hint 2.4s ease-in-out infinite}
+@keyframes hint{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-3deg)}82%{transform:rotate(3deg)}88%{transform:rotate(-1.5deg)}}
+.busy #idle{animation:none}
+.tap{font-weight:900;font-size:1.1rem;color:var(--paper)}
+#result{display:none}
+#result.on{display:block;animation:rise .8s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(20px) scale(.94)}to{opacity:1;transform:none}}
+.card{background:var(--paper);color:var(--ink);border:3px solid var(--gold);outline:2px solid var(--paper);outline-offset:4px;border-radius:14px;padding:20px 18px;margin:20px 6px}
+.card svg{width:100%;max-width:300px}
+#luck{font:800 5.5rem/1.2 var(--mincho);color:var(--red);margin:4px 0;animation:pop .7s .35s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+.msg{font-size:1.1rem;font-weight:700;text-align:left;border-top:2px dashed var(--gold);padding-top:6px;margin-top:12px}
+.msg h2{font-size:.9rem;color:var(--red);margin:10px 0 0}
+.msg p{margin:2px 0}
+#again{font:900 1.15rem var(--maru);background:var(--gold);color:var(--ink);border:0;border-radius:99px;padding:15px 42px;box-shadow:0 5px 0 var(--deep);cursor:pointer}
+#again:active{transform:translateY(3px);box-shadow:0 2px 0 var(--deep)}
+/* 大吉だけの確定演出 */
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+#rays{position:fixed;left:50%;top:50%;width:250vmax;height:250vmax;margin:-125vmax 0 0 -125vmax;pointer-events:none;z-index:-1;opacity:0;background:repeating-conic-gradient(rgba(255,215,90,.55) 0 8deg,transparent 8deg 20deg);transition:opacity .4s}
+.win #rays{opacity:1;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.win .stage{animation:glow .6s ease-in-out infinite alternate}
+@keyframes glow{from{box-shadow:0 0 12px 4px #ffe27a}to{box-shadow:0 0 40px 16px #ffd23f}}
+.win #stick rect:first-child{fill:#ffd23f;stroke:#b8860b}
+.bit{position:absolute;top:-20px;width:9px;height:15px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){.win #rays,.win .stage{animation:none}}
+/* 神社のおみくじ風の紙 */
+.slip{background:#fdfbf5;color:#1f1a17;margin:16px 14px 20px;padding:8px;box-shadow:0 8px 18px rgba(0,0,0,.35);font-family:var(--mincho)}
+.slip .in{border:3px double #b3121f;padding:12px 12px 16px}
+.head{font-size:1.25rem;letter-spacing:.4em;margin:0;color:#b3121f}
+.no{margin:0;border-bottom:1px solid #b3121f;padding-bottom:6px}
+.slip #luck{font-size:4.6rem;color:#1f1a17;letter-spacing:.1em}
+.waka{display:flex;flex-direction:row-reverse;justify-content:center;gap:14px;border-block:1px solid #b3121f;padding:14px 0}
+.waka p{writing-mode:vertical-rl;margin:0;font-size:1.1rem;letter-spacing:.08em;line-height:1.6;text-align:start}
+.mean{text-align:left;font-size:.95rem;margin:12px 0}
+.slip dl{margin:0;border-top:1px solid #b3121f;text-align:left}
+.slip dl div{display:flex;border-bottom:1px solid #d9a3a3}
+.slip dt{flex:0 0 4.6em;padding:7px 4px;color:#b3121f;text-align:center;border-right:1px solid #d9a3a3}
+.slip dd{margin:0;padding:7px 10px;min-width:0}
+.slip h2{font-size:1rem;color:#b3121f;margin:14px 0 6px;letter-spacing:.2em}
+.lucky{display:grid;grid-template-columns:1fr 1fr}
+@media (prefers-reduced-motion:reduce){#idle,#result.on,#luck{animation:none}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+
+</head>
+<body>
+<main>
+<div id="rays" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
+  <h1>開運おみくじ</h1>
+  <div class="rule"></div>
+
+  <section id="start">
+    <p>今年の運勢を占ってみよう！</p>
+    <div class="stage">
+      <button id="box" type="button" aria-label="おみくじ箱を引く">
+        <svg viewBox="0 -75 300 455" aria-hidden="true">
+          <defs><clipPath id="above"><rect x="0" y="-200" width="300" height="302"/></clipPath></defs>
+          <ellipse cx="150" cy="356" rx="100" ry="14" fill="#000" opacity=".12"/>
+          <g id="idle"><g id="body">
+            <!-- 六角柱の箱 -->
+            <path d="M65 100L105 118V352L65 330Z" fill="#860a16"/>
+            <path d="M105 118H195V352H105Z" fill="#c4202c"/>
+            <path d="M195 118L235 100V330L195 352Z" fill="#96101c"/>
+            <path d="M65 100L105 82H195L235 100L195 118H105Z" fill="#e0525a" stroke="#e8bd4a" stroke-width="4"/>
+            <ellipse cx="150" cy="100" rx="22" ry="8" fill="#2b0508"/>
+            <g id="inner" stroke="#8a5a22" stroke-width="1">
+              <rect x="135" y="90" width="7" height="12" rx="2" fill="#d9a860"/>
+              <rect x="147" y="86" width="7" height="16" rx="2" fill="#efc98a"/>
+              <rect x="159" y="92" width="7" height="10" rx="2" fill="#d9a860"/>
+            </g>
+            <g stroke="#e8bd4a" stroke-width="7" fill="none">
+              <path d="M65 135L105 153H195L235 135"/><path d="M65 298L105 320H195L235 298"/>
+            </g>
+            <rect x="122" y="170" width="56" height="130" rx="4" fill="#fffaf0" stroke="#e8bd4a" stroke-width="3"/>
+            <g font-family="'Shippori Mincho',serif" font-weight="800" font-size="30" fill="#2b1a14" text-anchor="middle">
+              <text x="150" y="208">御</text><text x="150" y="245">神</text><text x="150" y="282">籤</text>
+            </g>
+          </g>
+          <g clip-path="url(#above)">
+            <g id="stick" transform="translate(0 200)">
+              <rect x="139" y="-52" width="22" height="160" rx="5" fill="#efc98a" stroke="#8a5a22" stroke-width="2.5"/>
+              <rect x="139" y="-40" width="22" height="20" fill="#b3121f"/>
+            </g>
+          </g></g>
+          <g id="noise" opacity="0" stroke="#e8bd4a" stroke-width="6" stroke-linecap="round" fill="none">
+            <path d="M42 130Q26 160 42 190M20 120Q-4 160 20 200M258 130Q274 160 258 190M280 120Q304 160 280 200"/>
+          </g>
+        </svg>
+      </button>
+    </div>
+    <p class="tap" id="guide" aria-live="polite">おみくじ箱をタップしてね！</p>
+  </section>
+
+  <section id="result" aria-live="polite">
+    <div class="slip">
+      <div class="in">
+        <p class="head">開運みくじ</p>
+        <p class="no" id="no"></p>
+        <div id="luck"></div>
+        <div class="waka" id="waka"></div>
+        <p class="mean" id="msg"></p>
+        <dl id="items"></dl>
+        <h2>幸運のしるし</h2>
+        <dl class="lucky" id="lucky"></dl>
+      </div>
+    </div>
+    <p><button id="again" type="button">もう一度引く</button></p>
+  </section>
+</main>
+
+<script>
+// [和歌, 意味, 項目, ラッキー(色/数/方角/持ち物)]。rate は確率(%)
+const KEYS = ["願望", "恋愛", "待人", "仕事", "金運", "学問", "健康", "旅行", "失物"];
+const FORTUNES = {
+ "大吉": {
+  "rate": 10,
+  "list": [
+   [
+    "朝日さす　庭の梅が枝　咲きそめて|香りは遠く　里に満ちゆく",
+    "長い冬を越えて花が開くように、物事が明るい方へ進みます。おごらず感謝を忘れなければ、幸せは長く続きます。",
+    [
+     "思うまま叶う",
+     "想いは通じる。素直に",
+     "よい知らせと共に来る",
+     "力を発揮できる好機",
+     "思わぬ収入あり",
+     "努力が実る",
+     "心身ともに快調",
+     "どこへ行くも吉",
+     "身近な所から出る"
+    ],
+    [
+     "赤",
+     "7",
+     "南",
+     "手帳"
+    ]
+   ],
+   [
+    "雲はれて　月の光の　さやけくも|行く手の道を　照らす今宵は",
+    "迷いが晴れ、進むべき道がはっきり見えます。思い切って一歩を踏み出すと吉です。",
+    [
+     "強く願えば叶う",
+     "良縁あり。自分から一歩を",
+     "早く来る",
+     "周りの信頼を得る",
+     "蓄えが増える兆し",
+     "集中すれば大いに伸びる",
+     "笑えばますます元気",
+     "思い出深い旅になる",
+     "すぐに見つかる"
+    ],
+    [
+     "金色",
+     "8",
+     "東",
+     "鈴"
+    ]
+   ],
+   [
+    "春風に　帆を上げて行く　舟なれば|波もおだやか　宝の港",
+    "追い風が吹く一年です。人の助けを受けて、望んだ場所へたどり着けます。",
+    [
+     "人の助けで叶う",
+     "穏やかに深まる",
+     "連れを伴って来る",
+     "大きな役目を任される",
+     "良い買い物ができる",
+     "良き師に出会う",
+     "不安なし",
+     "西の方が特に吉",
+     "人に尋ねれば出る"
+    ],
+    [
+     "白",
+     "3",
+     "西",
+     "お守り"
+    ]
+   ]
+  ]
+ },
+ "中吉": {
+  "rate": 20,
+  "list": [
+   [
+    "若草の　雪間に青く　萌え出でて|日ごとに伸びる　春ぞ楽しき",
+    "少しずつ運が上向きます。焦らず育てれば、やがて大きく実ります。",
+    [
+     "時間をかければ叶う",
+     "友情から芽生える",
+     "遅れて来る",
+     "地道な働きが認められる",
+     "無駄を省けば吉",
+     "基礎を固めよ",
+     "早寝早起きが吉",
+     "計画を立てれば吉",
+     "低い所を探せ"
+    ],
+    [
+     "若草色",
+     "5",
+     "東",
+     "ハンカチ"
+    ]
+   ],
+   [
+    "山道を　ひと足ごとに　登りゆけば|ひらける空に　富士の高嶺",
+    "努力した分だけ景色が開けます。途中でやめないことが肝心です。",
+    [
+     "あきらめなければ叶う",
+     "誠実さが鍵",
+     "便りが先に来る",
+     "難題を越えて評価される",
+     "こつこつ貯まる",
+     "復習が力になる",
+     "歩くと吉",
+     "早めの支度で吉",
+     "高い所にあり"
+    ],
+    [
+     "紺",
+     "2",
+     "北",
+     "腕時計"
+    ]
+   ],
+   [
+    "清らなる　流れに映る　花かげは|心すませる　人にこそ見ゆ",
+    "落ち着いた心でいれば、よい機会を見逃しません。",
+    [
+     "心を整えれば叶う",
+     "聞き上手が好かれる",
+     "思わぬ所で会う",
+     "相談すると道が開く",
+     "衝動買いを控えよ",
+     "静かな場所で捗る",
+     "水分と休息を",
+     "水辺が吉",
+     "片づければ出る"
+    ],
+    [
+     "水色",
+     "6",
+     "北",
+     "本"
+    ]
+   ]
+  ]
+ },
+ "小吉": {
+  "rate": 25,
+  "list": [
+   [
+    "小さくも　道のほとりの　すみれ草|見つけし人に　春を告げけり",
+    "身近なところに喜びがあります。小さな幸せを大切にすると運が育ちます。",
+    [
+     "小さな願いから叶う",
+     "身近な人に目を向けて",
+     "気長に待て",
+     "丁寧な仕事が吉",
+     "小銭を大切に",
+     "好きな分野から始めよ",
+     "食事を整えよ",
+     "近場が吉",
+     "かばんの中を見よ"
+    ],
+    [
+     "紫",
+     "4",
+     "西",
+     "しおり"
+    ]
+   ],
+   [
+    "にわか雨　軒端に休む　ひとときも|晴れて架かるは　七色の橋",
+    "一時の足踏みがあっても、後によいことがあります。",
+    [
+     "後になって叶う",
+     "言葉を選べば吉",
+     "雨の後に来る",
+     "手順を見直すと吉",
+     "貸し借りは控えめに",
+     "苦手ほど少しずつ",
+     "冷えに注意",
+     "余裕ある日程で",
+     "忘れた頃に出る"
+    ],
+    [
+     "空色",
+     "9",
+     "南",
+     "傘"
+    ]
+   ],
+   [
+    "ともしびの　細き光も　絶やさずに|守れば夜の　道しるべなり",
+    "派手さはなくても、続けることが力になります。",
+    [
+     "続ければ叶う",
+     "ゆっくり育む",
+     "連絡してみると吉",
+     "引き継ぎと確認を大切に",
+     "予算を決めれば安心",
+     "毎日少しが効く",
+     "目を休めよ",
+     "慣れた土地が吉",
+     "引き出しを調べよ"
+    ],
+    [
+     "橙",
+     "1",
+     "東",
+     "ペン"
+    ]
+   ]
+  ]
+ },
+ "吉": {
+  "rate": 25,
+  "list": [
+   [
+    "おだやかに　満ちくる潮の　浜辺には|寄せては返す　幸の貝がら",
+    "平穏で安定した運気です。日々の積み重ねが幸せを呼びます。",
+    [
+     "ほどよく叶う",
+     "自然体が一番",
+     "約束の通り来る",
+     "協力して吉",
+     "収支は安定",
+     "先人に学べ",
+     "適度な運動を",
+     "家族や友と行けば吉",
+     "家の中にあり"
+    ],
+    [
+     "青",
+     "11",
+     "南",
+     "写真"
+    ]
+   ],
+   [
+    "松が枝に　ふりつむ雪の　重くとも|色は変わらぬ　深き緑よ",
+    "少々の苦労にも揺らがない強さがあります。信じた道を進みましょう。",
+    [
+     "辛抱すれば叶う",
+     "変わらぬ心が伝わる",
+     "少し遅れる",
+     "責任を果たせば信頼に",
+     "堅実が吉",
+     "繰り返しが力に",
+     "無理は禁物",
+     "冬の旅は備えを",
+     "よく探せばある"
+    ],
+    [
+     "緑",
+     "10",
+     "北",
+     "靴下"
+    ]
+   ],
+   [
+    "笑みかわす　門辺に集う　人の輪に|福は静かに　訪れにけり",
+    "人との縁が運を運びます。あいさつと感謝を大切に。",
+    [
+     "人と共に叶う",
+     "紹介に良縁あり",
+     "にぎやかな所で会う",
+     "声かけが成功の鍵",
+     "人との食事に使えば吉",
+     "教え合うと伸びる",
+     "笑うことが薬",
+     "誘われたら吉",
+     "誰かが知っている"
+    ],
+    [
+     "桃色",
+     "12",
+     "西",
+     "お菓子"
+    ]
+   ]
+  ]
+ },
+ "末吉": {
+  "rate": 20,
+  "list": [
+   [
+    "つぼみなる　桜は今は　固くとも|時を待ちてぞ　咲き匂うらん",
+    "今は準備の時です。焦らず力を蓄えれば、後半に花開きます。",
+    [
+     "今は準備、後に叶う",
+     "急がず距離を縮めよ",
+     "今しばらく待て",
+     "下調べが後で効く",
+     "使うより貯める時",
+     "基本に戻れ",
+     "睡眠を十分に",
+     "秋以降が吉",
+     "時が経てば出る"
+    ],
+    [
+     "薄紅",
+     "14",
+     "東",
+     "種や苗"
+    ]
+   ],
+   [
+    "霧深き　朝の野道も　ゆるゆると|歩めばやがて　日は昇るなり",
+    "先が見えにくくても、一歩ずつ進めば晴れてきます。",
+    [
+     "ゆっくり叶う",
+     "あいまいにせず話そう",
+     "便りを待て",
+     "確認を重ねて吉",
+     "大きな出費は見送り",
+     "質問をためらうな",
+     "体を温めよ",
+     "道順を確かめて",
+     "見落とした場所にあり"
+    ],
+    [
+     "灰色",
+     "13",
+     "北",
+     "地図"
+    ]
+   ],
+   [
+    "夕されば　ねぐらに帰る　鳥のごと|休みてこそは　また高く飛べ",
+    "頑張りすぎに注意。よく休むことが次の飛躍につながります。",
+    [
+     "休んでから叶う",
+     "自分を大事にする人に縁",
+     "向こうから来る",
+     "抱え込まず頼れ",
+     "ご褒美はほどほどに",
+     "休憩を挟めば捗る",
+     "無理せず養生",
+     "のんびり旅が吉",
+     "一息ついて探せば出る"
+    ],
+    [
+     "茶色",
+     "15",
+     "南",
+     "温かい飲み物"
+    ]
+   ]
+  ]
+ }
+};
+const drawLuck = () => {
+  let r = Math.random() * 100;
+  return Object.keys(FORTUNES).find(k => (r -= FORTUNES[k].rate) < 0);
+};
+
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let busy = false;
+
+// ms の間、毎フレーム fn(進み具合0〜1) を呼ぶ
+const tween = (ms, fn) => new Promise(done => {
+  let t0;
+  const step = t => {
+    t0 ??= t;
+    const p = Math.min((t - t0) / ms, 1);
+    fn(p);
+    p < 1 ? requestAnimationFrame(step) : done();
+  };
+  requestAnimationFrame(step);
+});
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const set = (id, v) => $(id).setAttribute("transform", v);
+
+// 大吉の確定演出
+function confetti() {
+  if (calm) return;
+  const colors = ["#ffd23f","#fff3b0","#fff","#ff8fa3","#e8bd4a"];
+  for (let i = 0; i < 90; i++) {
+    const b = document.createElement("i");
+    b.className = "bit";
+    b.style.cssText = `left:${Math.random()*100}%;background:${pick(colors)};animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*.8}s`;
+    b.onanimationend = () => b.remove();
+    $("fx").append(b);
+  }
+}
+
+const kanji = n => (n >= 10 ? "十" : "") + ["","一","二","三","四","五","六","七","八","九"][n % 10];
+
+async function draw() {
+  if (busy) return;           // 連続タップを無効化
+  busy = true;
+  $("box").disabled = true;
+  $("start").classList.add("busy");
+
+  const luck = drawLuck();
+  const n = Math.floor(Math.random() * FORTUNES[luck].list.length);
+  const [waka, mean, items, lucky] = FORTUNES[luck].list[n];
+  const win = luck === "大吉";
+  $("guide").textContent = "ガラガラ……";
+
+  // ① 揺れる（約1.5秒、だんだん大きく）
+  await tween(1500, p => {
+    if (win && p > .55 && !document.body.classList.contains("win")) {
+      document.body.classList.add("win");   // 揺れの途中で光り出す
+      $("guide").textContent = "おや……！？";
+    }
+    const amp = calm ? 0 : 2 + 11 * p;
+    const s = Math.sin(p * 1500 / 1000 * Math.PI * 2 * 7);
+    set("body", `translate(${s * amp * .6} 0) rotate(${s * amp * .6} 150 350)`);
+    set("inner", `translate(${-s * 4} ${-Math.abs(s) * 8 * p})`);
+    $("noise").setAttribute("opacity", calm ? 0 : Math.abs(s) * p);
+  });
+  set("body", ""); set("inner", "");
+  $("noise").setAttribute("opacity", 0);
+
+  // ② 棒が飛び出して弾む（約0.5秒）
+  $("guide").textContent = win ? "金の棒だ！" : "出た！";
+  await tween(500, p => {
+    const c = 2.2, q = p - 1;
+    const e = 1 + (c + 1) * q * q * q + c * q * q;  // 行き過ぎて戻る
+    set("stick", `translate(0 ${200 - 190 * e})`);
+  });
+  await wait(600);
+  if (win) {
+    confetti();
+    await wait(900);
+  }
+
+  // ③ 結果発表
+  $("luck").textContent = luck;
+    $("msg").textContent = mean;
+  $("no").textContent = "第" + kanji(Object.keys(FORTUNES).indexOf(luck) * 3 + n + 1) + "番";
+  $("waka").replaceChildren(...waka.split("|").map(t => Object.assign(document.createElement("p"), {textContent: t})));
+  const rows = (id, keys, vals) => $(id).replaceChildren(...keys.map((k, i) => {
+    const d = document.createElement("div");
+    d.innerHTML = `<dt>${k}</dt><dd>${vals[i]}</dd>`;
+    return d;
+  }));
+  rows("items", KEYS, items);
+  rows("lucky", ["色", "数", "方角", "持ち物"], lucky);
+  $("start").hidden = true;
+  $("result").classList.add("on");
+  scrollTo(0, 0);
+}
+
+function reset() {
+  document.body.classList.remove("win");
+  $("fx").innerHTML = "";
+  set("stick", "translate(0 200)");
+  $("result").classList.remove("on");
+  $("start").hidden = false;
+  $("start").classList.remove("busy");
+  $("guide").textContent = "おみくじ箱をタップしてね！";
+  $("box").disabled = false;
+  busy = false;
+  scrollTo(0, 0);
+}
+
+$("box").addEventListener("click", draw);
+$("again").addEventListener("click", reset);
+</script>
+</body>
+</html>
